@@ -94,7 +94,9 @@ func bootstrapFresh(ctx context.Context, path string, migrations fs.FS) (err err
 		return fmt.Errorf("open fresh database: %w", err)
 	}
 	closeDB = db.Close
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	// Allow the full migration history to run on slower disks. Startup callers
+	// can still cancel or supply a shorter deadline.
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	if _, err := sqlitedb.Migrate(ctx, db, migrations, sqlitedb.Latest); err != nil {
 		return fmt.Errorf("apply fresh database migrations: %w", err)
