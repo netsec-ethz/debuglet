@@ -7,7 +7,7 @@ import "testing"
 
 func TestAuthenticationConfiguration(t *testing.T) {
 	good := DispatcherConfig{Server: ServerConfig{BehindTLSTerminator: true}, TLS: TLSConfig{Disable: true},
-		Authentication: AuthenticationConfig{PublicURL: "https://example.org/api", DeviceVerificationURL: "https://example.org/console/device"},
+		Authentication: AuthenticationConfig{FederatedLoginOnly: true, PublicURL: "https://example.org/api", DeviceVerificationURL: "https://example.org/console/device"},
 		CILogonOIDC:    CILogonConfig{Enabled: true, Issuer: "https://cilogon.org", CallbackURL: "https://example.org/api/auth/cilogon/callback", SuccessURL: "https://example.org/console/"}}
 	if err := good.validateAuthentication(); err != nil {
 		t.Fatal(err)
@@ -16,6 +16,11 @@ func TestAuthenticationConfiguration(t *testing.T) {
 		name   string
 		change func(*DispatcherConfig)
 	}{
+		{"federation without providers", func(c *DispatcherConfig) { c.CILogonOIDC.Enabled = false }},
+		{"federation with local development", func(c *DispatcherConfig) { c.Server.LocalDevelopment = true }},
+		{"invalid GitHub ID", func(c *DispatcherConfig) { c.GitHubOAuth.AllowedUserIDs = []int64{0} }},
+		{"empty institution", func(c *DispatcherConfig) { c.CILogonOIDC.AllowedIDPs = []string{""} }},
+		{"padded institution", func(c *DispatcherConfig) { c.CILogonOIDC.AllowedIDPs = []string{" urn:example:idp"} }},
 		{"unknown issuer", func(c *DispatcherConfig) { c.CILogonOIDC.Issuer = "https://other.example" }},
 		{"cross-origin callback", func(c *DispatcherConfig) { c.CILogonOIDC.CallbackURL = "https://other.example/callback" }},
 		{"insecure callback", func(c *DispatcherConfig) { c.CILogonOIDC.CallbackURL = "http://example.org/callback" }},

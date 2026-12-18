@@ -3,6 +3,7 @@ package api
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -194,6 +195,78 @@ func githubSignInFailed(t *testing.T, f *ccFixture, response *http.Response, cod
 	}
 	if users != 0 || identities != 0 {
 		t.Fatalf("failed sign-in stored users=%d identities=%d", users, identities)
+	}
+}
+
+func TestGitHubOAuthAccountAllowlist(t *testing.T) {
+	var identity atomic.Value
+	identity.Store(githubUser{ID: 43, Login: "original-handle"})
+	stubGitHub(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/token":
+			io.WriteString(w, `{"access_token":"github-token"}`)
+		case "/user":
+			if r.Header.Get("Authorization") != "Bearer github-token" {
+				t.Error("profile lookup did not use exchanged token")
+			}
+			json.NewEncoder(w).Encode(identity.Load())
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	f := githubFixture(t, func(h *Handler) { h.githubOAuth.AllowedUserIDs = []int64{42} })
+	code := url.Values{"code": {"one-time"}}
+	denied := cilogonResponse(t, githubCallback(t, f, code))
+	githubSignInFailed(t, f, denied, "account_not_allowed")
+
+	// The permitted account can change its handle. Both logins must keep the same owner.
+	var owner string
+	for _, login := range []string{"original-handle", "renamed-handle"} {
+		identity.Store(githubUser{ID: 42, Login: login})
+		browser := changedBrowser(t, cilogonResponse(t, githubCallback(t, f, code)))
+		status, _, data, _ := authRequest(t, f, http.MethodGet, "/me", nil, browser)
+		var user UserResponse
+		if status != http.StatusOK || json.Unmarshal(data, &user) != nil || user.ID == "" || (owner != "" && user.ID != owner) {
+			t.Fatalf("unexpected account after login as %q: HTTP %d, %s", login, status, data)
+		}
+		owner = user.ID
+	}
+
+	// An authenticated Debuglet account cannot link the unlisted GitHub account.
+	browser := credentialBrowser(t, f)
+	identity.Store(githubUser{ID: 43, Login: "original-handle"})
+	status, _, data, started := authRequest(t, f, http.MethodPost, "/me/identities/github/link", []byte(`{}`), browser)
+	var link struct {
+		AuthorizationURL string `json:"authorization_url"`
+	}
+	if status != http.StatusOK || json.Unmarshal(data, &link) != nil {
+		t.Fatalf("link start = %d %s", status, data)
+	}
+	location, err := url.Parse(link.AuthorizationURL)
+	if err != nil || location.Query().Get("state") == "" {
+		t.Fatalf("invalid authorization URL %q", link.AuthorizationURL)
+	}
+	code.Set("state", location.Query().Get("state"))
+	callback, err := http.NewRequest(http.MethodGet, f.root.URL+"/auth/github/callback?"+code.Encode(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cookie := range started.Cookies() {
+		callback.AddCookie(cookie)
+	}
+	if result := cilogonResponse(t, callback); result.Header.Get("Location") != "https://example.test/console/?auth_error=account_not_allowed" {
+		t.Fatalf("disallowed link = %d %s", result.StatusCode, result.Header.Get("Location"))
+	}
+	confirm := func() int {
+		status, _ := authStatus(t, f, http.MethodPost, "/me/identities/github/confirm", []byte(`{"confirm":true}`), browser)
+		return status
+	}
+	if status := confirm(); status != http.StatusConflict {
+		t.Fatalf("denied callback left a pending link: %d", status)
+	}
+	seedPendingIdentity(t, f, browser, "github", "https://github.com", "43")
+	if status := confirm(); status != http.StatusForbidden {
+		t.Fatalf("confirmation of pre-policy pending link = %d", status)
 	}
 }
 

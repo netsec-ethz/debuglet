@@ -222,13 +222,14 @@ func (q *Queries) GetIdentitySession(ctx context.Context, selector string) (GetI
 }
 
 const listExternalIdentities = `-- name: ListExternalIdentities :many
-SELECT provider, issuer, login, created_at FROM oauth_identities
+SELECT provider, issuer, subject, login, created_at FROM oauth_identities
 WHERE user_id = (SELECT id FROM users WHERE uuid = ?) ORDER BY provider
 `
 
 type ListExternalIdentitiesRow struct {
 	Provider  string
 	Issuer    string
+	Subject   string
 	Login     string
 	CreatedAt models.UTCTime
 }
@@ -245,6 +246,7 @@ func (q *Queries) ListExternalIdentities(ctx context.Context, argUuid uuid.UUID)
 		if err := rows.Scan(
 			&i.Provider,
 			&i.Issuer,
+			&i.Subject,
 			&i.Login,
 			&i.CreatedAt,
 		); err != nil {

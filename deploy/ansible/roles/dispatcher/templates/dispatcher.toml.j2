@@ -98,6 +98,7 @@ path = "{{ state_dir }}/dispatcher/dispatcher.db"
 allowed_origins = {{ dispatcher_cors_allowed_origins | to_json }}
 
 [github_oauth]
+allowed_user_ids = {{ dispatcher_github_oauth_allowed_user_ids | to_json }}
 enabled = {{ dispatcher_github_oauth_enabled | bool | lower }}
 callback_url = "{{ dispatcher_github_oauth_callback_url }}"
 success_url = "{{ dispatcher_github_oauth_success_url }}"
@@ -105,11 +106,13 @@ success_url = "{{ dispatcher_github_oauth_success_url }}"
 [cilogon_oidc]
 enabled = {{ dispatcher_cilogon_oidc_enabled | bool | lower }}
 issuer = "{{ dispatcher_cilogon_oidc_issuer }}"
+allowed_idps = {{ dispatcher_cilogon_oidc_allowed_idps | to_json(ensure_ascii=False) }}
 callback_url = "{{ dispatcher_cilogon_oidc_callback_url }}"
 success_url = "{{ dispatcher_cilogon_oidc_success_url }}"
 
-{% if dispatcher_authentication_public_url | length > 0 %}
+{% if dispatcher_authentication_public_url | length > 0 or dispatcher_authentication_federated_login_only | bool %}
 [authentication]
+federated_login_only = {{ dispatcher_authentication_federated_login_only | bool | lower }}
 public_url = {{ dispatcher_authentication_public_url | to_json }}
 device_verification_url = {{ dispatcher_authentication_device_verification_url | to_json }}
 {% endif %}

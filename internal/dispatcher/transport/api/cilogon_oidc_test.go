@@ -20,14 +20,15 @@ import (
 )
 
 type cilogonStub struct {
-	server                 *httptest.Server
-	mu                     sync.Mutex
-	key, signingKey        *rsa.PrivateKey
-	kid, nonce, challenge  string
-	callbackURL            string
-	failPath               string
-	claims                 map[string]any
-	exchanges, keyRequests int
+	server                       *httptest.Server
+	mu                           sync.Mutex
+	key, signingKey              *rsa.PrivateKey
+	kid, nonce, challenge, scope string
+	idpHint                      string
+	callbackURL                  string
+	failPath                     string
+	claims                       map[string]any
+	exchanges, keyRequests       int
 }
 
 func newCILogonStub(t *testing.T, key *rsa.PrivateKey) *cilogonStub {
@@ -103,9 +104,13 @@ func newCILogonStub(t *testing.T, key *rsa.PrivateKey) *cilogonStub {
 	return p
 }
 
+func (p *cilogonStub) config() CILogonConfig {
+	return CILogonConfig{Enabled: true, Issuer: p.server.URL, ClientID: "test-id", ClientSecret: "test-secret", CallbackURL: p.callbackURL, SuccessURL: "https://example.test/console/"}
+}
+
 func (p *cilogonStub) fixture(t *testing.T, options ...Option) *ccFixture {
 	t.Helper()
-	return ccNewFixtureWith(t, append([]Option{CookieSecure(true), CILogon(CILogonConfig{Enabled: true, Issuer: p.server.URL, ClientID: "test-id", ClientSecret: "test-secret", CallbackURL: "https://example.test/auth/cilogon/callback", SuccessURL: "https://example.test/console/"})}, options...)...)
+	return ccNewFixtureWith(t, append([]Option{CookieSecure(true), CILogon(p.config())}, options...)...)
 }
 
 func cilogonResponse(t *testing.T, request *http.Request) *http.Response {
@@ -138,7 +143,8 @@ func (p *cilogonStub) begin(t *testing.T, f *ccFixture, cookies ...*http.Cookie)
 		t.Fatalf("invalid authorization redirect: %d %s", response.StatusCode, location)
 	}
 	p.mu.Lock()
-	p.nonce, p.challenge = query.Get("nonce"), query.Get("code_challenge")
+	p.nonce, p.challenge, p.scope = query.Get("nonce"), query.Get("code_challenge"), query.Get("scope")
+	p.idpHint = query.Get("idphint")
 	p.mu.Unlock()
 	callback, err := http.NewRequest(http.MethodGet, f.root.URL+"/auth/cilogon/callback?code=one-time&state="+url.QueryEscape(query.Get("state")), nil)
 	if err != nil {
@@ -246,6 +252,66 @@ func TestCILogonOIDCLoginReusesAccountAndRefreshesKeys(t *testing.T) {
 	p.mu.Unlock()
 	if keyRequests < 2 {
 		t.Fatalf("rotation did not refresh signing keys: %d requests", keyRequests)
+	}
+}
+
+func TestCILogonInstitutionAdmission(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const idp = "https://idp.example.edu/idp/shibboleth"
+	allowed := []string{"urn:example:another-idp", idp}
+	for _, tc := range []struct {
+		name      string
+		allowed   []string
+		claims    map[string]any
+		wantLogin bool
+	}{
+		{"unrestricted", nil, nil, true},
+		{"single institution", []string{idp}, map[string]any{"idp": idp}, true},
+		{"different from hint", []string{idp}, map[string]any{"idp": "urn:other"}, false},
+		{"listed", allowed, map[string]any{"idp": idp}, true},
+		{"different entity", allowed, map[string]any{"idp": idp + "/other", "idp_name": idp}, false},
+		{"missing entity", allowed, map[string]any{"email": "researcher@example.edu"}, false},
+		{"malformed entity", allowed, map[string]any{"idp": []string{idp}}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newCILogonStub(t, key)
+			p.claims = tc.claims
+			cfg := p.config()
+			cfg.AllowedIDPs = tc.allowed
+			f := p.fixture(t, CILogon(cfg))
+			response := cilogonResponse(t, p.begin(t, f))
+			wantScope := "openid profile"
+			if len(tc.allowed) != 0 {
+				wantScope += " org.cilogon.userinfo"
+			}
+			if p.scope != wantScope {
+				t.Fatalf("authorization scope = %q, want %q", p.scope, wantScope)
+			}
+			wantHint := ""
+			if len(tc.allowed) == 1 {
+				wantHint = tc.allowed[0]
+			}
+			if p.idpHint != wantHint {
+				t.Fatalf("authorization idphint = %q, want %q", p.idpHint, wantHint)
+			}
+			if tc.wantLogin {
+				cilogonSessionCookie(t, response)
+				return
+			}
+			if got := response.Header.Get("Location"); response.StatusCode != http.StatusFound || got != cfg.SuccessURL+"?auth_error=institution_not_allowed" {
+				t.Fatalf("denied callback = %d %s", response.StatusCode, got)
+			}
+			var users, sessions int
+			if err := f.db.QueryRow("SELECT (SELECT COUNT(*) FROM users), (SELECT COUNT(*) FROM sessions)").Scan(&users, &sessions); err != nil {
+				t.Fatal(err)
+			}
+			if users != 0 || sessions != 0 {
+				t.Fatalf("denied institution created users=%d sessions=%d", users, sessions)
+			}
+		})
 	}
 }
 

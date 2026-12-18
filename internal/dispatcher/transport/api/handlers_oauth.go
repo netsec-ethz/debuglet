@@ -27,6 +27,19 @@ const oauthLifetime = 10 * time.Minute
 
 type externalProfile struct{ Provider, Issuer, Subject, Login, Name string }
 
+// GitHub subjects are immutable numeric IDs, stored in their decimal representation.
+func (h *Handler) githubSubjectAllowed(subject string) bool {
+	if len(h.githubOAuth.AllowedUserIDs) == 0 {
+		return true
+	}
+	for _, id := range h.githubOAuth.AllowedUserIDs {
+		if strconv.FormatInt(id, 10) == subject {
+			return true
+		}
+	}
+	return false
+}
+
 func (h *Handler) providerReady(provider string) bool {
 	switch provider {
 	case "github":
@@ -66,7 +79,8 @@ func (h *Handler) GetAuthProviders(c echo.Context) error {
 		Providers       []providerInfo `json:"providers"`
 		Audience        string         `json:"audience"`
 		VerificationURI string         `json:"device_verification_uri"`
-	}{providers, h.authPublicURL, h.deviceVerificationURL})
+		FederatedOnly   bool           `json:"federated_login_only,omitempty"`
+	}{providers, h.authPublicURL, h.deviceVerificationURL, h.federatedLoginOnly})
 }
 
 func (h *Handler) startProviderLogin(c echo.Context, provider, purpose, session string) error {
@@ -102,7 +116,11 @@ func (h *Handler) startProviderLogin(c echo.Context, provider, purpose, session 
 			return apiError(http.StatusBadGateway, CodeInternal, "CILogon is temporarily unavailable; try again later")
 		}
 		cfg := h.cilogonClient(discovery)
-		authorizationURL = cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oidc.Nonce(nonce))
+		options := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(verifier), oidc.Nonce(nonce)}
+		if len(h.cilogonOIDC.AllowedIDPs) == 1 {
+			options = append(options, oauth2.SetAuthURLParam("idphint", h.cilogonOIDC.AllowedIDPs[0]))
+		}
+		authorizationURL = cfg.AuthCodeURL(state, options...)
 	}
 	queries := database.New(h.db)
 	now := models.NewUTCTime(time.Now().UTC())
@@ -164,8 +182,14 @@ func (h *Handler) providerCallback(c echo.Context, provider string) error {
 	} else {
 		profile, err = h.cilogonProfile(ctx, code, attempt.Verifier, attempt.Nonce)
 	}
+	if errors.Is(err, errCILogonInstitution) {
+		return h.oauthFailure(c, provider, "institution_not_allowed")
+	}
 	if err != nil {
 		return h.oauthFailure(c, provider, "provider_unavailable")
+	}
+	if provider == "github" && !h.githubSubjectAllowed(profile.Subject) {
+		return h.oauthFailure(c, provider, "account_not_allowed")
 	}
 	tx, err := h.db.BeginTx(ctx, nil)
 	if err != nil {

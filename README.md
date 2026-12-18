@@ -7,6 +7,9 @@ or coordinate an experiment across several.
 
 > Debuglet is intended for managed, trusted environments. Read the [security policy](SECURITY.md) before operating a networked deployment.
 
+Operators can [restrict sign-in](docs/operations/authentication.md) by institution or GitHub
+account. Configure federated-only login to disable the separate account-key routes.
+
 ## Start here
 
 Open the [hosted console](https://debuglet.netsec.ethz.ch/console/) and sign in

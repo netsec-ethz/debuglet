@@ -52,6 +52,7 @@ dispatcher_assistant_reasoning_effort: ""
 # the environment. The OAuth applications must use the callback URL rendered
 # below. A fixed success URL prevents a caller-controlled open redirect.
 dispatcher_github_oauth_enabled: true
+dispatcher_github_oauth_allowed_user_ids: []
 dispatcher_github_oauth_env_file: "{{ playbook_dir }}/secrets/{{ debuglet_env }}/github-oauth.env"
 dispatcher_github_oauth_callback_url: "https://{{ dispatcher_base_url }}/api/auth/github/callback"
 dispatcher_github_oauth_success_url: "https://{{ dispatcher_base_url }}/console/"
@@ -61,12 +62,14 @@ dispatcher_github_oauth_success_url: "https://{{ dispatcher_base_url }}/console/
 # client registered at CILogon must list exactly the callback URL below; a
 # client approved on cilogon.org does not work against test.cilogon.org.
 dispatcher_cilogon_oidc_enabled: false
+dispatcher_cilogon_oidc_allowed_idps: []
 dispatcher_cilogon_oidc_env_file: "{{ playbook_dir }}/secrets/{{ debuglet_env }}/cilogon_oidc.env"
 dispatcher_cilogon_oidc_issuer: "https://cilogon.org"
 dispatcher_cilogon_oidc_callback_url: "https://{{ dispatcher_base_url }}/api/auth/cilogon/callback"
 dispatcher_cilogon_oidc_success_url: "https://{{ dispatcher_base_url }}/console/"
 
 # Set both URLs to enable browser-approved CLI credentials.
+dispatcher_authentication_federated_login_only: false
 dispatcher_authentication_public_url: ""
 dispatcher_authentication_device_verification_url: ""
 

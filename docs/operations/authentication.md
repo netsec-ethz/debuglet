@@ -50,10 +50,43 @@ success_url = "https://dispatcher.example/console/"
 Supply `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `CILOGON_CLIENT_ID`
 and `CILOGON_CLIENT_SECRET` from the service's private environment/secret store.
 Never place secrets in the console bundle, configuration repository or command
-arguments. CILogon requests only `openid profile`; email and institutional
-entitlement claims are not required or used to grant privileges. Staging may use
+arguments. By default CILogon requests `openid profile` and accepts all
+institutions. Staging may use
 `https://test.cilogon.org` with its own approved client. Changing an issuer does
 not reuse identities from the previous issuer.
+
+To restrict GitHub sign-ins and identity links to specific accounts, set
+`allowed_user_ids = [123456]` under `[github_oauth]`, replacing the example
+with the numeric `id` returned by GitHub’s `GET /users/{username}`. Ansible
+uses `dispatcher_github_oauth_allowed_user_ids`. The dispatcher checks the
+account ID even if the username changes. An omitted or empty list allows
+all GitHub accounts when the provider is enabled.
+
+To restrict new CILogon sign-ins and identity links, register the
+`org.cilogon.userinfo` scope on your CILogon client and set `allowed_idps`
+under `[cilogon_oidc]`. For example, replace the placeholder with your approved
+identity provider’s exact entity ID from the [CILogon provider directory](https://cilogon.org/idplist/).
+
+```toml
+allowed_idps = ["https://idp.example.edu/idp/shibboleth"]
+```
+
+With Ansible, set the same list in `dispatcher_cilogon_oidc_allowed_idps` and
+apply it with `make deploy-update-config DEPLOY_ENV=<env>`. The dispatcher
+requests the additional scope whenever the list is nonempty and requires the
+signed ID token's `idp` claim to match an entry exactly. A missing claim or
+unlisted provider denies the callback. An omitted or empty list restores the
+unrestricted policy. A shared provider admits everyone who signs in through it.
+Other sign-in methods and already-issued sessions and API credentials retain
+their existing access. [CILogon scopes and claims](https://www.cilogon.org/oidc)
+
+To require an enabled provider for every new sign-in, set
+`[authentication].federated_login_only = true` (Ansible:
+`dispatcher_authentication_federated_login_only`). This disables self-registration
+with an account key, key-based login and key recovery. Existing sessions and API
+credentials continue to work. CLI device login uses a signed-in browser to
+approve a request. To admit a single institution, configure its CILogon
+`allowed_idps` entry and disable `[github_oauth].enabled`.
 
 The callback, console and API audience must use the configured HTTPS origin.
 Forwarded scheme and host headers cannot choose that origin or cookie security.

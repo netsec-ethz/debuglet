@@ -4357,6 +4357,17 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "404":
+          description: "The dispatcher requires federated sign-in."
+          headers:
+            Debuglet-API-Version:
+              description: "Contract version this dispatcher implements."
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "413":
           description: "The body exceeds 67108864 bytes (payload_too_large). A declared length above the limit is refused without reading the body; a body of unknown length is cut at the limit, so a decode that needs more fails with this answer. No handler sees a byte beyond the limit."
           headers:
@@ -4493,6 +4504,17 @@ paths:
                 $ref: "#/components/schemas/Error"
         "401":
           description: "The recovery code is unknown or has already been replaced (unauthorized)."
+          headers:
+            Debuglet-API-Version:
+              description: "Contract version this dispatcher implements."
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "The dispatcher requires federated sign-in."
           headers:
             Debuglet-API-Version:
               description: "Contract version this dispatcher implements."
@@ -6545,6 +6567,17 @@ paths:
                 $ref: "#/components/schemas/AccountResponse"
         "400":
           description: "Malformed body or a blank name."
+          headers:
+            Debuglet-API-Version:
+              description: "Contract version this dispatcher implements."
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "The dispatcher requires federated sign-in."
           headers:
             Debuglet-API-Version:
               description: "Contract version this dispatcher implements."
@@ -12208,6 +12241,9 @@ components:
           type: "string"
         device_verification_uri:
           type: "string"
+        federated_login_only:
+          type: "boolean"
+          description: "When true, account-key registration, login and recovery routes are disabled."
     IdentityList:
       type: "object"
       additionalProperties: false

@@ -38,7 +38,9 @@ func TestIdentityLinkThroughProviderCallbacks(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	f := githubFixture(t, CILogon(CILogonConfig{Enabled: true, Issuer: cilogon.server.URL, ClientID: "test-id", ClientSecret: "test-secret", CallbackURL: "https://example.test/auth/cilogon/callback", SuccessURL: "https://example.test/console/"}))
+	cfg := cilogon.config()
+	cfg.AllowedIDPs = []string{"urn:example:university"}
+	f := githubFixture(t, CILogon(cfg))
 
 	signIn := func(id int64) map[string]string {
 		t.Helper()
@@ -101,6 +103,15 @@ func TestIdentityLinkThroughProviderCallbacks(t *testing.T) {
 
 	browser := signIn(42)
 	before := account(browser)
+	if location := link(browser); location != cfg.SuccessURL+"?auth_error=institution_not_allowed" {
+		t.Fatalf("disallowed link redirected to %s", location)
+	}
+	if status, code := authStatus(t, f, http.MethodPost, "/me/identities/cilogon/confirm", []byte(`{"confirm":true}`), browser); status != http.StatusConflict || code != CodeIdentityConflict {
+		t.Fatalf("disallowed link confirmation = %d %s", status, code)
+	}
+	cilogon.mu.Lock()
+	cilogon.claims = map[string]any{"idp": cfg.AllowedIDPs[0]}
+	cilogon.mu.Unlock()
 	if location := link(browser); location != "https://example.test/console/?auth_action=link_pending&provider=cilogon" {
 		t.Fatalf("link callback redirected to %s", location)
 	}

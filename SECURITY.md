@@ -2,6 +2,9 @@
 
 Debuglet is intended for managed, trusted Linux amd64 environments. The versioned [threat model](docs/security.md) describes actors, trust boundaries and current limitations. The [Security and supported scope Wiki page](https://github.com/netsec-ethz/debuglet/wiki/Security-and-supported-scope) contains operator guidance.
 
+On a restricted dispatcher, review [provider access and account-key sign-in](docs/operations/authentication.md)
+together. Changing provider restrictions leaves existing credentials valid.
+
 ## Supported versions
 
 The latest release and the current validated `main` commit are supported. Security fixes are not backported. Record the package version and source revision when reporting an issue.

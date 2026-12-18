@@ -15,6 +15,11 @@ import (
 	"go.uber.org/zap"
 )
 
+func (h *Handler) linkedIdentityEnabled(identity database.ListExternalIdentitiesRow) bool {
+	return h.providerReady(identity.Provider) && h.providerIssuer(identity.Provider) == identity.Issuer &&
+		(identity.Provider != "github" || h.githubSubjectAllowed(identity.Subject))
+}
+
 func (h *Handler) GetIdentities(c echo.Context) error {
 	caller, err := requireAccount(c)
 	if err != nil {
@@ -37,7 +42,7 @@ func (h *Handler) GetIdentities(c echo.Context) error {
 	}
 	identities := []identity{}
 	for _, row := range rows {
-		identities = append(identities, identity{row.Provider, row.Issuer, row.Login, row.CreatedAt.Unix(), h.providerReady(row.Provider) && h.providerIssuer(row.Provider) == row.Issuer})
+		identities = append(identities, identity{row.Provider, row.Issuer, row.Login, row.CreatedAt.Unix(), h.linkedIdentityEnabled(row)})
 	}
 	user, err := queries.GetUserByUUID(c.Request().Context(), caller.UserUUID)
 	if err != nil {
@@ -129,6 +134,9 @@ func (h *Handler) changeIdentity(c echo.Context, linking bool) error {
 		if pending.Issuer != h.providerIssuer(provider) {
 			return apiError(http.StatusConflict, CodeIdentityConflict, "the sign-in provider changed; start again")
 		}
+		if provider == "github" && !h.githubSubjectAllowed(pending.Subject) {
+			return apiError(http.StatusForbidden, CodeForbidden, "this GitHub account is not permitted")
+		}
 		existing, err := queries.FindExternalIdentity(ctx, database.FindExternalIdentityParams{Issuer: pending.Issuer, Subject: pending.Subject})
 		if err == nil {
 			if existing != session.UserID {
@@ -162,19 +170,24 @@ func (h *Handler) changeIdentity(c echo.Context, linking bool) error {
 				found = true
 				continue
 			}
-			if h.providerReady(identity.Provider) && h.providerIssuer(identity.Provider) == identity.Issuer {
+			if h.linkedIdentityEnabled(identity) {
 				usable++
 			}
 		}
 		if !found {
 			return apiError(http.StatusNotFound, CodeNotFound, "this sign-in method is not linked")
 		}
-		recovery, err := queries.CountRecoveryCredentials(ctx, session.UserID)
-		if err != nil {
-			return err
-		}
-		if usable == 0 && recovery == 0 {
-			return apiError(http.StatusConflict, CodeIdentityConflict, "link another enabled sign-in method before removing the last one")
+		if usable == 0 {
+			var recovery int64
+			if !h.federatedLoginOnly {
+				recovery, err = queries.CountRecoveryCredentials(ctx, session.UserID)
+				if err != nil {
+					return err
+				}
+			}
+			if recovery == 0 {
+				return apiError(http.StatusConflict, CodeIdentityConflict, "link another enabled sign-in method before removing the last one")
+			}
 		}
 		if _, err := queries.DeleteExternalIdentity(ctx, database.DeleteExternalIdentityParams{Provider: provider, UserID: session.UserID}); err != nil {
 			return err

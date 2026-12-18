@@ -8,6 +8,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -18,6 +19,7 @@ import (
 )
 
 type CILogonConfig struct {
+	AllowedIDPs                                             []string
 	Enabled                                                 bool
 	Issuer, ClientID, ClientSecret, CallbackURL, SuccessURL string
 }
@@ -52,9 +54,17 @@ func (h *Handler) cilogonProvider(ctx context.Context) (*oidc.Provider, error) {
 	return provider, nil
 }
 
+const cilogonInstitutionScope = "org.cilogon.userinfo"
+
+var errCILogonInstitution = errors.New("CILogon institution is not allowed")
+
 func (h *Handler) cilogonClient(provider *oidc.Provider) oauth2.Config {
+	scopes := []string{oidc.ScopeOpenID, "profile"}
+	if len(h.cilogonOIDC.AllowedIDPs) != 0 {
+		scopes = append(scopes, cilogonInstitutionScope)
+	}
 	return oauth2.Config{ClientID: h.cilogonOIDC.ClientID, ClientSecret: h.cilogonOIDC.ClientSecret,
-		Endpoint: provider.Endpoint(), RedirectURL: h.cilogonOIDC.CallbackURL, Scopes: []string{oidc.ScopeOpenID, "profile"}}
+		Endpoint: provider.Endpoint(), RedirectURL: h.cilogonOIDC.CallbackURL, Scopes: scopes}
 }
 
 func (h *Handler) GetCILogonLogin(c echo.Context) error {
@@ -97,6 +107,14 @@ func (h *Handler) cilogonProfile(ctx context.Context, code, verifier, nonce stri
 	}
 	if verified.Claims(&claims) != nil || (claims.AuthorizedParty != "" && claims.AuthorizedParty != cfg.ClientID) || (len(verified.Audience) > 1 && claims.AuthorizedParty != cfg.ClientID) {
 		return externalProfile{}, errors.New("CILogon authorized party is invalid")
+	}
+	if len(h.cilogonOIDC.AllowedIDPs) != 0 {
+		var institution struct {
+			IDP string `json:"idp"`
+		}
+		if verified.Claims(&institution) != nil || institution.IDP == "" || !slices.Contains(h.cilogonOIDC.AllowedIDPs, institution.IDP) {
+			return externalProfile{}, errCILogonInstitution
+		}
 	}
 	name := strings.TrimSpace(claims.Name)
 	if name == "" {

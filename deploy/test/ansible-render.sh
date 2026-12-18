@@ -135,6 +135,9 @@ grep -v '^CILOGON_CLIENT_SECRET' "$work/cilogon_oidc.env" >"$work/cilogon-incomp
 chmod 0600 "$work/cilogon-incomplete.env"
 cat >"$work/cilogon.yml" <<EOF
 dispatcher_cilogon_oidc_enabled: true
+dispatcher_cilogon_oidc_allowed_idps: ["urn:example:university"]
+dispatcher_github_oauth_allowed_user_ids: [123456]
+dispatcher_authentication_federated_login_only: true
 dispatcher_cilogon_oidc_env_file: $work/cilogon_oidc.env
 dispatcher_authentication_public_url: https://api.fixture.invalid/api
 dispatcher_authentication_device_verification_url: https://api.fixture.invalid/console/device
@@ -914,6 +917,9 @@ expect 'browser CLI approval uses the configured console' "$dispatcher_toml" 'de
 expect 'the updated unit loads CILogon credentials' \
 	"$host/etc/systemd/system/debuglet-dispatcher.service" \
 	"EnvironmentFile=$host/etc/debuglet/dispatcher/cilogon-oidc.env"
+expect 'federated-only sign-in reaches the dispatcher' "$dispatcher_toml" 'federated_login_only = true'
+expect 'GitHub renders the configured account list' "$dispatcher_toml" 'allowed_user_ids = [123456]'
+expect 'CILogon renders the configured institution list' "$dispatcher_toml" 'allowed_idps = ["urn:example:university"]'
 expect 'the updated unit retains GitHub credentials' \
 	"$host/etc/systemd/system/debuglet-dispatcher.service" \
 	"EnvironmentFile=$host/etc/debuglet/dispatcher/github-oauth.env"

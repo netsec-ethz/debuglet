@@ -581,9 +581,11 @@ func startHTTPServer(ctx context.Context, lis net.Listener, manager *dispatcher.
 		api.LocalDevelopment(localDevelopmentProfile(cfg, connection)),
 		api.CookieSecure(!cfg.TLS.Disable || cfg.Server.BehindTLSTerminator),
 		api.Authentication(cfg.Authentication.PublicURL, cfg.Authentication.DeviceVerificationURL),
-		api.CILogon(api.CILogonConfig{Enabled: cfg.CILogonOIDC.Enabled, Issuer: cfg.CILogonOIDC.Issuer, ClientID: os.Getenv("CILOGON_CLIENT_ID"), ClientSecret: os.Getenv("CILOGON_CLIENT_SECRET"), CallbackURL: cfg.CILogonOIDC.CallbackURL, SuccessURL: cfg.CILogonOIDC.SuccessURL}),
+		api.FederatedLoginOnly(cfg.Authentication.FederatedLoginOnly),
+		api.CILogon(api.CILogonConfig{AllowedIDPs: cfg.CILogonOIDC.AllowedIDPs, Enabled: cfg.CILogonOIDC.Enabled, Issuer: cfg.CILogonOIDC.Issuer, ClientID: os.Getenv("CILOGON_CLIENT_ID"), ClientSecret: os.Getenv("CILOGON_CLIENT_SECRET"), CallbackURL: cfg.CILogonOIDC.CallbackURL, SuccessURL: cfg.CILogonOIDC.SuccessURL}),
 		api.GitHubOAuth(api.GitHubOAuthConfig{
-			Enabled: cfg.GitHubOAuth.Enabled, ClientID: os.Getenv("GITHUB_OAUTH_CLIENT_ID"),
+			AllowedUserIDs: cfg.GitHubOAuth.AllowedUserIDs,
+			Enabled:        cfg.GitHubOAuth.Enabled, ClientID: os.Getenv("GITHUB_OAUTH_CLIENT_ID"),
 			ClientSecret: os.Getenv("GITHUB_OAUTH_CLIENT_SECRET"),
 			CallbackURL:  cfg.GitHubOAuth.CallbackURL, SuccessURL: cfg.GitHubOAuth.SuccessURL,
 		}))
