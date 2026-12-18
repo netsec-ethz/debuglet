@@ -82,7 +82,7 @@ running it. For small additions that should remain visual, use a custom block.
 
 ## Run the editor locally
 
-On Linux, install Go 1.26.11, clone this version of Debuglet, and build the
+On Linux, install Go 1.26.12, clone this version of Debuglet, and build the
 authoring tool from the repository root:
 
 ```sh
@@ -145,7 +145,7 @@ A digest detects changes; it does not certify that a third-party WASM implements
 its claimed source. Review the bundle's origin and rebuild unfamiliar source.
 
 Compilation uses a disposable module, the explicitly configured SDK checkout,
-Go 1.26.11 and an offline build with a two-minute deadline. No graph can choose
+Go 1.26.12 and an offline build with a two-minute deadline. No graph can choose
 build flags, fetch a dependency or run a generation command. One build runs at a
 time. Workflows are limited to 1 MiB and bundles to 24 MiB. Install the toolchain
 and cache the trusted SDK's dependencies before starting an offline authoring
@@ -245,7 +245,7 @@ the retained run. That imported map is kept only for the current page visit.
 ## Connect an MCP client
 
 The MCP tool is source-built, not part of the runtime archive. On the supported
-**Ubuntu 24.04 / Linux amd64** host, install Git and **Go 1.26.11**. Pin the tool
+**Ubuntu 24.04 / Linux amd64** host, install Git and **Go 1.26.12**. Pin the tool
 and SDK to the same source revision. This example uses the published
 `v1.0.0-rc.1` commit (do not replace it with a moving `main` checkout):
 
