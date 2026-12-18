@@ -51,11 +51,12 @@ ADD --checksum=sha256:80d68aab6e9dbab419e3c0b1db4ad09ba3bd383fcb70661508fc2f1a26
     https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/ssl_client-1.37.0-r35.apk /
 
 FROM ${RUNTIME_IMAGE} AS runtime
-# Verify the signed APKs offline. Keep CA roots and remove the package
-# manager and its unused dependencies from the runtime inventory.
+# Upgrade the matching BusyBox packages together. Explicitly drop the
+# temporary SSL helper with apk so its OpenSSL libraries leave the image
+# as well. The static Go binaries use the CA bundle directly.
 RUN --mount=type=bind,from=busybox-update,target=/updates \
     apk add --no-network ca-certificates-bundle /updates/*.apk && \
-    apk del --no-network apk-tools
+    apk del --no-network apk-tools ssl_client
 ENV PATH=/opt/debuglet/bin:$PATH
 
 FROM runtime AS full
