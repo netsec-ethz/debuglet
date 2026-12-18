@@ -9,7 +9,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?);
 UPDATE oauth_identities SET login = ?, updated_at = ? WHERE issuer = ? AND subject = ?;
 
 -- name: ListExternalIdentities :many
-SELECT provider, issuer, login, created_at FROM oauth_identities
+SELECT provider, issuer, subject, login, created_at FROM oauth_identities
 WHERE user_id = (SELECT id FROM users WHERE uuid = ?) ORDER BY provider;
 
 -- name: DeleteExternalIdentity :execrows

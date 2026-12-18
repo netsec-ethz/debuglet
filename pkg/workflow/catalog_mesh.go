@@ -5,7 +5,7 @@ package workflow
 
 func experimentBlock(id string) bool {
 	switch id {
-	case "send_message", "await_message", "phase_barrier", "for_each_peer", "experiment_peers", "udp_probe_start", "udp_probe_snapshot", "udp_probe_stop", "tcp_responder_start", "tcp_transfer", "tcp_responder_stop":
+	case "send_message", "await_message", "await_next_reply", "phase_barrier", "for_each_peer", "experiment_peers", "udp_probe_start", "udp_probe_snapshot", "udp_probe_stop", "tcp_responder_start", "tcp_transfer", "tcp_responder_stop":
 		return true
 	}
 	return false

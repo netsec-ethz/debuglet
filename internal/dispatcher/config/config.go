@@ -42,9 +42,10 @@ type MetadataConfig struct {
 }
 
 type GitHubOAuthConfig struct {
-	Enabled     bool   `toml:"enabled"`
-	CallbackURL string `toml:"callback_url"`
-	SuccessURL  string `toml:"success_url"`
+	AllowedUserIDs []int64 `toml:"allowed_user_ids"`
+	Enabled        bool    `toml:"enabled"`
+	CallbackURL    string  `toml:"callback_url"`
+	SuccessURL     string  `toml:"success_url"`
 }
 
 type ServerConfig struct {

@@ -59,6 +59,13 @@ become or are stored as Debuglet credentials. Account keys, recovery codes,
 sessions and API credentials are stored only as SHA-256 digests of their secret
 part.
 
+For [restricted sign-in](operations/authentication.md), configure the allowed
+GitHub account IDs or CILogon identity providers for each enabled provider.
+An empty list admits all accounts from that provider. These checks apply to
+new sign-ins and linking. They do not revoke existing sessions or API
+credentials. To close the account-key registration, login and recovery routes,
+enable `federated_login_only` and verify access through an allowed provider.
+
 Sessions and API credentials expire twelve hours after issue and are not
 extended by use. A provider sign-in attempt and a device-login request expire
 after ten minutes. Creating, listing or revoking API credentials, approving a

@@ -66,13 +66,15 @@ type experimentFrame struct {
 }
 
 type experimentMessage struct {
-	frame experimentFrame
-	size  int
+	frame      experimentFrame
+	size       int
+	receivedAt time.Time
 }
 
 type experimentRequest struct {
 	channel, peer string
 	ready         bool
+	sentAt        time.Time
 }
 
 type experimentSequence struct {
@@ -251,7 +253,8 @@ func (e *Experiment) Send(inputs map[string]any) (map[string]any, error) {
 		return nil, err
 	}
 	out := map[string]any{"ok": false, "error": "", "request_id": requestID}
-	err = e.writeFrame(frame, time.Now().Add(timeout))
+	started := time.Now()
+	err = e.writeFrame(frame, started.Add(timeout))
 	if err != nil {
 		out["error"] = err.Error()
 		return out, nil
@@ -259,7 +262,7 @@ func (e *Experiment) Send(inputs map[string]any) (map[string]any, error) {
 	if response {
 		delete(e.requests, requestID)
 	} else if channel.ResponseType != "" {
-		e.pending[requestID] = experimentRequest{channel: channel.ID, peer: peer}
+		e.pending[requestID] = experimentRequest{channel: channel.ID, peer: peer, sentAt: started}
 	}
 	out["ok"] = true
 	return out, nil
@@ -277,32 +280,72 @@ func (e *Experiment) Await(inputs map[string]any) (map[string]any, error) {
 		return nil, err
 	}
 	out := map[string]any{"ok": false, "error": "", "value": nil, "request_id": "", "source": ""}
+	message, err := e.awaitFrame(timeout, func(frame experimentFrame) bool {
+		return frame.Channel == channel.ID && frame.From == peer && (!response || frame.RequestID == requestID)
+	})
+	if err != nil {
+		out["error"] = err.Error()
+		return out, nil
+	}
+	frame := message.frame
+	if response {
+		delete(e.pending, requestID)
+	} else if channel.ResponseType != "" {
+		request := e.requests[frame.RequestID]
+		request.ready = true
+		e.requests[frame.RequestID] = request
+	}
+	out["ok"], out["value"], out["request_id"], out["source"] = true, frame.Value, frame.RequestID, frame.From
+	return out, nil
+}
+
+// AwaitNextReply consumes a reply in local observation order, regardless of
+// which request was sent first. Incoming requests and one-way messages stay
+// queued for Await. A timeout leaves all outstanding requests eligible.
+func (e *Experiment) AwaitNextReply(inputs map[string]any) (map[string]any, error) {
+	timeout, err := networkTimeout(inputs)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{"ok": false, "error": "", "source": "", "channel": "", "request_id": "", "value": nil, "received_at_ms": float64(0), "elapsed_ms": float64(0)}
+	if len(e.pending) == 0 {
+		out["error"] = "no outstanding experiment requests"
+		return out, nil
+	}
+	message, err := e.awaitFrame(timeout, func(frame experimentFrame) bool {
+		request, exists := e.pending[frame.RequestID]
+		return exists && request.channel == frame.Channel && request.peer == frame.From
+	})
+	if err != nil {
+		out["error"] = err.Error()
+		return out, nil
+	}
+	frame := message.frame
+	request := e.pending[frame.RequestID]
+	delete(e.pending, frame.RequestID)
+	out["ok"], out["value"], out["request_id"] = true, frame.Value, frame.RequestID
+	out["source"], out["channel"] = frame.From, frame.Channel
+	out["received_at_ms"] = float64(message.receivedAt.UnixMilli())
+	out["elapsed_ms"] = float64(message.receivedAt.Sub(request.sentAt)) / float64(time.Millisecond)
+	return out, nil
+}
+
+func (e *Experiment) awaitFrame(timeout time.Duration, matches func(experimentFrame) bool) (experimentMessage, error) {
 	deadline := time.Now().Add(timeout)
 	for {
 		for i, message := range e.inbox {
-			frame := message.frame
-			if frame.Channel != channel.ID || frame.From != peer || (response && frame.RequestID != requestID) {
+			if !matches(message.frame) {
 				continue
 			}
 			e.inbox = append(e.inbox[:i], e.inbox[i+1:]...)
 			e.inboxBytes -= message.size
-			if response {
-				delete(e.pending, requestID)
-			} else if channel.ResponseType != "" {
-				request := e.requests[frame.RequestID]
-				request.ready = true
-				e.requests[frame.RequestID] = request
-			}
-			out["ok"], out["value"], out["request_id"], out["source"] = true, frame.Value, frame.RequestID, frame.From
-			return out, nil
+			return message, nil
 		}
 		if time.Until(deadline) <= 0 {
-			out["error"] = "experiment await timed out"
-			return out, nil
+			return experimentMessage{}, fmt.Errorf("experiment await timed out")
 		}
 		if err := e.receiveFrame(deadline); err != nil {
-			out["error"] = err.Error()
-			return out, nil
+			return experimentMessage{}, err
 		}
 	}
 }
@@ -409,7 +452,7 @@ func (e *Experiment) enqueue(frame experimentFrame, size int) error {
 		}
 	}
 	e.received[frame.From] = sequence
-	e.inbox = append(e.inbox, experimentMessage{frame: frame, size: size})
+	e.inbox = append(e.inbox, experimentMessage{frame: frame, size: size, receivedAt: time.Now()})
 	e.inboxBytes += size
 	return nil
 }

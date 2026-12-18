@@ -118,6 +118,63 @@ func TestRequestReplyExamplePreservesCorrelationConnections(t *testing.T) {
 	}
 }
 
+func TestExperimentValidatesWiredConstantPayload(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		channelType string
+		value       any
+		editedGo    bool
+		valid       bool
+	}{
+		{"null object", "object", nil, false, false},
+		{"object", "object", map[string]any{"round": 1}, false, true},
+		{"null any", "any", nil, false, true},
+		{"mixed numbers", "numbers", []any{1, "two"}, false, false},
+		{"edited Go overrides visual functions", "object", nil, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := sampleExperiment(t)
+			e.Channels[0].Type = tc.channelType
+			w := &e.Participants[0].Workflow
+			delete(w.Nodes[0].Inputs, "value")
+			w.Nodes = append(w.Nodes, Node{ID: "payload", Block: "constant", Inputs: map[string]any{"value": tc.value}})
+			w.Edges = append(w.Edges, edge("data", "payload", "value", "send", "value"))
+			if tc.editedGo {
+				code := "func run0() error { return nil }"
+				w.GoCode = &code
+			}
+
+			ds := ValidateExperiment(e)
+			if tc.valid {
+				if len(ds) != 0 {
+					t.Fatal(ds)
+				}
+				return
+			}
+			want := ExperimentDiagnostic{"A", Diagnostic{"send", "value", "channel expects " + tc.channelType}}
+			if len(ds) != 1 || ds[0] != want {
+				t.Fatalf("got %+v, want %+v", ds, want)
+			}
+		})
+	}
+}
+
+func TestExperimentDefersDynamicConstantInput(t *testing.T) {
+	e := sampleExperiment(t)
+	w := &e.Participants[1].Workflow
+	// Participant B computes its outgoing value after receiving a message.
+	for i, edge := range w.Edges {
+		if edge.To == (Endpoint{"send", "value"}) {
+			w.Edges[i].To = Endpoint{"payload", "value"}
+		}
+	}
+	w.Nodes = append(w.Nodes, Node{ID: "payload", Block: "constant"})
+	w.Edges = append(w.Edges, edge("data", "payload", "value", "send", "value"))
+	if ds := ValidateExperiment(e); len(ds) != 0 {
+		t.Fatal(ds)
+	}
+}
+
 func TestGeneratedExperimentRetainsTopologyBeforeReadiness(t *testing.T) {
 	if testing.Short() {
 		t.Skip("generated program compilation")

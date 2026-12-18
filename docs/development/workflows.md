@@ -290,6 +290,17 @@ Await `request_id` into its replying Send. A late reply cannot satisfy a differe
 request. One-way channels leave `request_id` empty. There are no automatic
 retries or participant replacement.
 
+**Await next reply** consumes the first observed reply to any request this
+participant has outstanding. Its `source`, `channel` and original `request_id`
+identify the reply. A timeout leaves the request outstanding. Incoming requests
+and one-way messages stay available to **Await message**.
+
+`received_at_ms` is the receiver's Unix time when its workflow read and accepted
+the complete frame. `elapsed_ms` runs from the start of this request's Send to
+that observation on the same participant. A workflow busy with another block
+can observe a reply after it has already reached the listener. For overlapping
+rounds, echo a round ID in each reply and check it before counting the worker.
+
 **Wait for phase** announces arrival at a literal named phase and waits for all
 other participants to reach that phase's current repetition. Include the phase
 in every participant's workflow and invoke repeated phases in matching order.
@@ -304,7 +315,7 @@ Messages are plaintext TCP, limited to 8 KiB including framing fields; the inbox
 is limited to 64 KiB and 128 messages. Group identifiers and request correlation
 prevent accidental mixing, but do not authenticate a peer socket or encrypt its
 data. Use controlled experiments without confidential payloads. A participant
-only receives while executing Await or Wait for phase: long-running blocks can delay its peers,
+only receives while executing an Await block or Wait for phase: long-running blocks can delay its peers,
 and cyclic waits can time out. Normal executor lifetime and traffic limits remain
 authoritative.
 
@@ -348,7 +359,7 @@ These blocks require executors advertising their measurement-service host
 functions. They use the run's ordinary destination policy, traffic accounting,
 listeners and lifetime. Services have bounded state and stop when the run ends.
 The TCP responder exclusively owns the TCP listener and cannot be combined with
-Send message, Await message or Wait for phase in the same program. The UDP probe
+Send message, either Await block or Wait for phase in the same program. The UDP probe
 service similarly cannot share its listener with Receive UDP or Reply UDP.
 Ordinary experiment readiness still runs before either service starts.
 

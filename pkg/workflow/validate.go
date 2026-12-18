@@ -263,7 +263,7 @@ func Validate(w Workflow) []Diagnostic {
 		add("", "", "a workflow may contain only one Every schedule")
 	}
 	for _, n := range w.Nodes {
-		if hasTCPReceiver && (n.Block == "send_message" || n.Block == "await_message" || n.Block == "phase_barrier") {
+		if hasTCPReceiver && (n.Block == "send_message" || n.Block == "await_message" || n.Block == "await_next_reply" || n.Block == "phase_barrier") {
 			add(n.ID, "", "TCP receiver owns the listener; message channels and phase barriers cannot share it")
 		}
 		if hasUDPService && (n.Block == "udp_receive" || n.Block == "udp_reply") {

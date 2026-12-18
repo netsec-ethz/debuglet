@@ -227,6 +227,8 @@ func generate(w Workflow, experimentConfig string) (Program, error) {
 				out.WriteString("values,err:=experiment.Send(in)\n")
 			case "await_message":
 				out.WriteString("values,err:=experiment.Await(in)\n")
+			case "await_next_reply":
+				out.WriteString("values,err:=experiment.AwaitNextReply(in)\n")
 			case "phase_barrier":
 				out.WriteString("values,err:=experiment.Barrier(in)\n")
 			case "start_timer":

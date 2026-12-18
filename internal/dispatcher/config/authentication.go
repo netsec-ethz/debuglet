@@ -11,15 +11,17 @@ import (
 )
 
 type AuthenticationConfig struct {
+	FederatedLoginOnly    bool   `toml:"federated_login_only"`
 	PublicURL             string `toml:"public_url"`
 	DeviceVerificationURL string `toml:"device_verification_url"`
 }
 
 type CILogonConfig struct {
-	Enabled     bool   `toml:"enabled"`
-	Issuer      string `toml:"issuer"`
-	CallbackURL string `toml:"callback_url"`
-	SuccessURL  string `toml:"success_url"`
+	Enabled     bool     `toml:"enabled"`
+	Issuer      string   `toml:"issuer"`
+	CallbackURL string   `toml:"callback_url"`
+	SuccessURL  string   `toml:"success_url"`
+	AllowedIDPs []string `toml:"allowed_idps"`
 }
 
 func authenticationURL(field, value string) (*url.URL, error) {
@@ -31,6 +33,14 @@ func authenticationURL(field, value string) (*url.URL, error) {
 }
 
 func (cfg *DispatcherConfig) validateAuthentication() error {
+	if cfg.Authentication.FederatedLoginOnly {
+		if cfg.Server.LocalDevelopment {
+			return errors.New("authentication.federated_login_only is incompatible with server.local_development")
+		}
+		if !cfg.GitHubOAuth.Enabled && !cfg.CILogonOIDC.Enabled {
+			return errors.New("authentication.federated_login_only requires an enabled sign-in provider")
+		}
+	}
 	for _, provider := range []struct {
 		field             string
 		enabled           bool
@@ -56,6 +66,16 @@ func (cfg *DispatcherConfig) validateAuthentication() error {
 	}
 	if cfg.CILogonOIDC.Enabled && cfg.CILogonOIDC.Issuer != "https://cilogon.org" && cfg.CILogonOIDC.Issuer != "https://test.cilogon.org" {
 		return errors.New("cilogon_oidc.issuer must be https://cilogon.org or https://test.cilogon.org")
+	}
+	for _, id := range cfg.GitHubOAuth.AllowedUserIDs {
+		if id <= 0 {
+			return errors.New("github_oauth.allowed_user_ids must contain positive numeric user IDs")
+		}
+	}
+	for _, idp := range cfg.CILogonOIDC.AllowedIDPs {
+		if idp == "" || idp != strings.TrimSpace(idp) {
+			return errors.New("cilogon_oidc.allowed_idps must contain nonempty entity IDs without surrounding whitespace")
+		}
 	}
 	if cfg.Authentication.PublicURL == "" && cfg.Authentication.DeviceVerificationURL == "" {
 		return nil

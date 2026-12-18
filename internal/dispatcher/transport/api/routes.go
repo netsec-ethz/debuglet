@@ -47,6 +47,7 @@ type Handler struct {
 	githubOAuth           GitHubOAuthConfig
 	cilogonOIDC           CILogonConfig
 	cilogonDiscovery      cilogonDiscovery
+	federatedLoginOnly    bool
 	authPublicURL         string
 	deviceVerificationURL string
 	authLimiter           *addressLimiter
@@ -67,6 +68,7 @@ type Handler struct {
 }
 
 type GitHubOAuthConfig struct {
+	AllowedUserIDs          []int64
 	Enabled                 bool
 	ClientID, ClientSecret  string
 	CallbackURL, SuccessURL string
@@ -78,6 +80,10 @@ func GitHubOAuth(cfg GitHubOAuthConfig) Option {
 
 func Authentication(publicURL, verificationURL string) Option {
 	return func(h *Handler) { h.authPublicURL, h.deviceVerificationURL = publicURL, verificationURL }
+}
+
+func FederatedLoginOnly(enabled bool) Option {
+	return func(h *Handler) { h.federatedLoginOnly = enabled }
 }
 
 // ExecutorOnboarding enables account-owned machines using an explicitly
@@ -151,9 +157,12 @@ func (h *Handler) RegisterRoutes(e *echo.Echo) {
 	e.GET("/metrics", h.GetMetrics)
 	// session
 	h.registerCredentialRoutes(e)
-	e.POST("/auth/login", h.PostLogin)
+	if !h.federatedLoginOnly {
+		e.PUT("/user", h.CreateUser)
+		e.POST("/auth/login", h.PostLogin)
+		e.POST("/auth/recover", h.PostRecover)
+	}
 	e.POST("/auth/logout", h.PostLogout)
-	e.POST("/auth/recover", h.PostRecover)
 	e.GET("/auth/providers", h.GetAuthProviders)
 	e.GET("/auth/github", h.GetGitHubLogin)
 	e.GET("/auth/github/callback", h.GetGitHubCallback)
@@ -203,7 +212,6 @@ func (h *Handler) RegisterRoutes(e *echo.Echo) {
 	e.GET("/me/orders", h.GetMyOrders)
 	e.GET("/me/allowance", h.GetMyAllowance)
 	e.GET("/user-ids", h.ListUserIDs)
-	e.PUT("/user", h.CreateUser)
 	e.GET("/list-debuglets", h.ListUserDebuglets)
 	h.registerMeasurementRoutes(e)
 	h.registerTemplateRoutes(e)

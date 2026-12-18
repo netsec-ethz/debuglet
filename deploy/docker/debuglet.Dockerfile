@@ -6,8 +6,8 @@
 # Both base images are pinned by digest so a rebuild of one source revision
 # resolves the same bytes. The builder digest is the same one the pipeline
 # images use; move deploy/ci/images.env and this line together. The runtime
-# keeps the CA bundle and shell already installed in its pinned base.
-ARG GO_IMAGE=golang:1.26.11-bookworm@sha256:dc40a13b61304647ed7e5d581d246b86413dfc29d63c6d018310feb93cd98fc0
+# retains the CA bundle and updates the shell from signed packages.
+ARG GO_IMAGE=golang:1.26.12-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff
 ARG RUNTIME_IMAGE=alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
 
 FROM ${GO_IMAGE} AS payload
@@ -40,11 +40,23 @@ RUN set -eu; \
 			--version "$version" --prefix "/opt/debuglet-$role"; \
 	done
 
+# The Alpine base predates the BusyBox security update. Drop this stage
+# when the pinned amd64 base ships 1.37.0-r35 or newer.
+FROM scratch AS busybox-update
+ADD --checksum=sha256:a3b1ce37f7196f6996a01815b530cbabbef2240880d453302b5a6e5bc9f24dc2 \
+    https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-1.37.0-r35.apk /
+ADD --checksum=sha256:be137b9cc3e728ce2535d1f32eaeb7700865e7595562c61a2962913e21bf7b6e \
+    https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-binsh-1.37.0-r35.apk /
+ADD --checksum=sha256:80d68aab6e9dbab419e3c0b1db4ad09ba3bd383fcb70661508fc2f1a2625bbcf \
+    https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/ssl_client-1.37.0-r35.apk /
+
 FROM ${RUNTIME_IMAGE} AS runtime
-# The payload's CGO-disabled binaries need no libc or package manager.
-# Explicitly retain CA roots before removing apk and its unused dependencies;
-# use normal package operations so the remaining inventory stays accurate.
-RUN apk add --no-network ca-certificates-bundle && apk del --no-network apk-tools
+# Upgrade the matching BusyBox packages together. Explicitly drop the
+# temporary SSL helper with apk so its OpenSSL libraries leave the image
+# as well. The static Go binaries use the CA bundle directly.
+RUN --mount=type=bind,from=busybox-update,target=/updates \
+    apk add --no-network ca-certificates-bundle /updates/*.apk && \
+    apk del --no-network apk-tools ssl_client
 ENV PATH=/opt/debuglet/bin:$PATH
 
 FROM runtime AS full

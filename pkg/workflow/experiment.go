@@ -107,6 +107,7 @@ func ValidateExperiment(e Experiment) []ExperimentDiagnostic {
 		add("", "", "", "experiment has more than 64 named barrier phases")
 	}
 	channels := map[string]Channel{}
+	canRequest := map[string]bool{}
 	for _, c := range e.Channels {
 		if !identifier.MatchString(c.ID) || channels[c.ID].ID != "" {
 			add("", "", "", "channel id must be valid and unique")
@@ -118,18 +119,32 @@ func ValidateExperiment(e Experiment) []ExperimentDiagnostic {
 			add("", "", "", "unsupported channel value type")
 		}
 		channels[c.ID] = c
+		if c.ResponseType != "" {
+			canRequest[c.From] = true
+		}
 	}
 	for _, p := range e.Participants {
-		wired := map[Endpoint]bool{}
+		wired := map[Endpoint]Endpoint{}
 		for _, edge := range p.Workflow.Edges {
 			if edge.Kind == "data" {
-				wired[edge.To] = true
+				wired[edge.To] = edge.From
+			}
+		}
+		constants := map[Endpoint]any{}
+		if p.Workflow.GoCode == nil {
+			for _, n := range p.Workflow.Nodes {
+				if value, ok := n.Inputs["value"]; n.Block == "constant" && ok {
+					constants[Endpoint{n.ID, "value"}] = value
+				}
 			}
 		}
 		for _, n := range p.Workflow.Nodes {
+			if n.Block == "await_next_reply" && !canRequest[p.ID] {
+				add(p.ID, n.ID, "", "Await next reply requires an outgoing request/reply channel")
+			}
 			if n.Block == "phase_barrier" {
 				phase, _ := n.Inputs["phase"].(string)
-				if wired[Endpoint{n.ID, "phase"}] {
+				if _, ok := wired[Endpoint{n.ID, "phase"}]; ok {
 					add(p.ID, n.ID, "phase", "enter the phase name directly; it cannot be wired")
 				}
 				if phase != "" && len(phases[phase]) != len(e.Participants) {
@@ -145,7 +160,7 @@ func ValidateExperiment(e Experiment) []ExperimentDiagnostic {
 				endpoint = "source"
 			}
 			for _, field := range []string{endpoint, "channel"} {
-				if wired[Endpoint{n.ID, field}] {
+				if _, ok := wired[Endpoint{n.ID, field}]; ok {
 					add(p.ID, n.ID, field, "select a declared participant and channel directly; these fields cannot be wired")
 				}
 			}
@@ -167,19 +182,28 @@ func ValidateExperiment(e Experiment) []ExperimentDiagnostic {
 				continue
 			}
 			request, _ := n.Inputs["request_id"].(string)
-			hasRequest := request != "" || wired[Endpoint{n.ID, "request_id"}]
+			_, wiredRequest := wired[Endpoint{n.ID, "request_id"}]
+			hasRequest := request != "" || wiredRequest
 			if reverse && !hasRequest {
 				add(p.ID, n.ID, "request_id", "a response must use the request_id from the earlier Send or Await")
 			}
 			if forward && hasRequest {
 				add(p.ID, n.ID, "request_id", "leave request_id empty for a new message or request")
 			}
-			if n.Block == "send_message" && !wired[Endpoint{n.ID, "value"}] {
+			if n.Block == "send_message" {
+				value := n.Inputs["value"]
+				if source, ok := wired[Endpoint{n.ID, "value"}]; ok {
+					var known bool
+					value, known = constants[source]
+					if !known {
+						continue
+					}
+				}
 				typ := c.Type
 				if reverse {
 					typ = c.ResponseType
 				}
-				if !matches(n.Inputs["value"], typ) {
+				if !matches(value, typ) {
 					add(p.ID, n.ID, "value", "channel expects "+typ)
 				}
 			}

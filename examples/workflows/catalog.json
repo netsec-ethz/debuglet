@@ -262,6 +262,57 @@
     ]
   },
   {
+    "id": "await_next_reply",
+    "label": "Await next reply",
+    "category": "Experiment",
+    "description": "Consume the first observed reply to any outstanding Send request. The source, channel and request_id identify the sender and request, including late replies. received_at_ms is the receiver's Unix time when it accepted the frame; elapsed_ms measures from the start of that request's send to acceptance. Test ok before using the result.",
+    "pure": false,
+    "inputs": [
+      {
+        "name": "timeout_ms",
+        "type": "number",
+        "default": 2000
+      }
+    ],
+    "outputs": [
+      {
+        "name": "ok",
+        "type": "boolean"
+      },
+      {
+        "name": "error",
+        "type": "string"
+      },
+      {
+        "name": "source",
+        "type": "string"
+      },
+      {
+        "name": "channel",
+        "type": "string"
+      },
+      {
+        "name": "request_id",
+        "type": "string"
+      },
+      {
+        "name": "value",
+        "type": "any"
+      },
+      {
+        "name": "received_at_ms",
+        "type": "number"
+      },
+      {
+        "name": "elapsed_ms",
+        "type": "number"
+      }
+    ],
+    "control_outputs": [
+      "next"
+    ]
+  },
+  {
     "id": "constant",
     "label": "Constant",
     "category": "Data",

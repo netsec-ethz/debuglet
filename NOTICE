@@ -14,7 +14,7 @@ github.com/go-jose/go-jose/v4 v4.1.6 - Apache-2.0
 github.com/florianl/go-tc v0.4.8 - MIT
 github.com/google/uuid v1.6.0 - BSD-3-Clause
 github.com/hashicorp/yamux v0.1.2 - MPL-2.0
-github.com/labstack/echo/v4 v4.16.1 - MIT
+github.com/labstack/echo/v4 v4.16.3 - MIT
 github.com/maxmind/mmdbwriter v1.2.0 - Apache-2.0 OR MIT
 github.com/modelcontextprotocol/go-sdk v1.7.0 - Apache-2.0 AND MIT (see module LICENSE)
 github.com/netsec-ethz/scion-apps v0.6.0 - Apache-2.0
@@ -26,12 +26,12 @@ github.com/soheilhy/cmux v0.1.5 - Apache-2.0
 github.com/tetratelabs/wazero v1.12.0 - Apache-2.0
 go.uber.org/zap v1.27.0 - MIT
 go.yaml.in/yaml/v3 v3.0.5 - Apache-2.0 AND MIT (tests only; see module LICENSE)
-golang.org/x/crypto v0.57.0 - BSD-3-Clause
-golang.org/x/net v0.60.0 - BSD-3-Clause
+golang.org/x/crypto v0.60.0 - BSD-3-Clause
+golang.org/x/net v0.64.0 - BSD-3-Clause
 golang.org/x/oauth2 v0.36.0 - BSD-3-Clause
-golang.org/x/sync v0.23.0 - BSD-3-Clause
-golang.org/x/sys v0.48.0 - BSD-3-Clause
-golang.org/x/term v0.46.0 - BSD-3-Clause
+golang.org/x/sync v0.25.0 - BSD-3-Clause
+golang.org/x/sys v0.50.0 - BSD-3-Clause
+golang.org/x/term v0.48.0 - BSD-3-Clause
 golang.org/x/time v0.15.0 - BSD-3-Clause
 google.golang.org/grpc v1.83.2 - Apache-2.0
 google.golang.org/protobuf v1.36.11 - BSD-3-Clause
